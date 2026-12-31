@@ -1,0 +1,347 @@
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>המערכת הלוגיסטית – פלוגת חנית</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--green:#244b35;--dark:#17291e;--bg:#f2f5f2;--white:#fff;--muted:#68756c;--line:#e0e7e1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#1b281f;font-family:Arial,sans-serif}
+header{background:var(--dark);color:white;padding:20px max(20px,calc((100% - 1000px)/2))}
+header h1{font-size:20px;margin:0 0 5px}
+header p{margin:0;color:#c5d2c8;font-size:13px}
+main{max-width:1000px;margin:30px auto;padding:0 16px}
+.card{background:white;border:1px solid var(--line);border-radius:15px;padding:22px;margin-bottom:18px;box-shadow:0 5px 18px #19351e0b}
+h2{font-size:22px;margin:0 0 18px}
+h3{font-size:17px;margin:0 0 14px}
+label{display:block;font-size:13px;font-weight:bold;margin:13px 0 6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #d5ded6;border-radius:9px;font:inherit;background:white}
+textarea{min-height:95px;resize:vertical}
+button{border:0;border-radius:9px;padding:12px 17px;background:var(--green);color:white;font-weight:bold;cursor:pointer;font-size:14px}
+button.secondary{background:#e8eee9;color:#294333}
+button.danger{background:#9c3933}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+.hidden{display:none!important}
+.muted{color:var(--muted);font-size:13px}
+.message{padding:12px;border-radius:9px;background:#eef3ee;margin:12px 0;font-size:14px;line-height:1.5}
+.error{background:#fae9e7;color:#8d3029}
+.request{border-top:1px solid var(--line);padding:16px 0}
+.request:first-child{border-top:0}
+.request-title{font-weight:bold;font-size:16px}
+.meta{font-size:12px;color:var(--muted);margin-top:6px}
+.status{display:inline-block;padding:5px 10px;border-radius:20px;background:#e8eee9;font-size:12px;margin-top:8px}
+.request p{font-size:14px;line-height:1.5}
+.note{background:#f4f6f3;padding:10px;border-right:3px solid #819786;margin-top:10px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.stat{background:#f3f6f3;padding:14px;border-radius:10px}
+.stat strong{display:block;font-size:24px}
+.stat span{font-size:12px;color:var(--muted)}
+footer{text-align:center;color:#7b877e;font-size:12px;padding:20px}
+@media(max-width:600px){main{margin:18px auto}.card{padding:17px}.stats{gap:6px}.stat{padding:10px}.stat strong{font-size:20px}}
+</style>
+</head>
+<body>
+<header>
+<h1>⚑ המערכת הלוגיסטית – פלוגת חנית</h1>
+<p>מערכת לניהול בקשות לוגיסטיות</p>
+</header>
+
+<main>
+<section id="login" class="card">
+<h2>התחברות למערכת</h2>
+<p class="muted">התחבר באמצעות חשבון המשתמש שלך.</p>
+<label>כתובת דוא"ל</label>
+<input id="email" type="email" placeholder="name@example.com">
+<label>סיסמה</label>
+<input id="password" type="password" placeholder="הסיסמה שלך">
+<div class="row" style="margin-top:16px">
+<button onclick="login()">התחברות</button>
+<button class="secondary" onclick="signup()">יצירת חשבון</button>
+</div>
+<div id="loginMessage" class="message hidden"></div>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<div class="row">
+<div>
+<h2 id="welcome">שלום</h2>
+<p id="roleText" class="muted"></p>
+</div>
+<button class="secondary" onclick="logout()">התנתקות</button>
+</div>
+</div>
+
+<section id="cadetArea" class="hidden">
+<div class="card">
+<h3>פתיחת בקשה חדשה</h3>
+<label>כותרת הבקשה</label>
+<input id="requestTitle" maxlength="100" placeholder="לדוגמה: בקשה לציוד אישי">
+<div class="row">
+<div>
+<label>קטגוריה</label>
+<select id="category">
+<option>ציוד אישי</option><option>ציוד פלוגתי</option>
+<option>מגורים</option><option>מזון</option>
+<option>ניקיון</option><option>תחזוקה</option><option>אחר</option>
+</select>
+</div>
+<div>
+<label>דחיפות</label>
+<select id="urgency">
+<option>רגילה</option><option>גבוהה</option><option>דחופה</option>
+</select>
+</div>
+</div>
+<label>פירוט הבקשה</label>
+<textarea id="description" placeholder="תאר את הבקשה בפירוט..."></textarea>
+<button onclick="submitRequest()" style="width:100%;margin-top:15px">שליחת בקשה</button>
+<div id="submitMessage" class="message hidden"></div>
+</div>
+<div class="card">
+<h3>הבקשות שלי</h3>
+<div id="myRequests"></div>
+</div>
+</section>
+
+<section id="adminArea" class="hidden">
+<div class="card">
+<h3>תמונת מצב</h3>
+<div class="stats">
+<div class="stat"><strong id="totalCount">0</strong><span>כל הבקשות</span></div>
+<div class="stat"><strong id="openCount">0</strong><span>פתוחות</span></div>
+<div class="stat"><strong id="doneCount">0</strong><span>טופלו</span></div>
+</div>
+<label>חיפוש לפי כותרת</label>
+<input id="search" placeholder="הקלד לחיפוש..." oninput="renderAdmin()">
+<label>סינון לפי סטטוס</label>
+<select id="filterStatus" onchange="renderAdmin()">
+<option value="">כל הסטטוסים</option>
+<option value="received">התקבלה</option>
+<option value="in_progress">בטיפול</option>
+<option value="completed">טופלה</option>
+<option value="rejected">נדחתה</option>
+</select>
+</div>
+<div class="card">
+<h3>כל בקשות הפלוגה</h3>
+<div id="allRequests"></div>
+</div>
+</section>
+</section>
+<footer>פלוגת חנית · המערכת הלוגיסטית</footer>
+</main>
+
+<script>
+/* יש להכניס כאן את פרטי הפרויקט שלך מ-Supabase */
+const SUPABASE_URL = "YOUR_SUPABASE_URL";
+const SUPABASE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let currentUser = null;
+let currentProfile = null;
+let allRequests = [];
+
+const statusNames = {
+ received:"התקבלה",
+ in_progress:"בטיפול",
+ completed:"טופלה",
+ rejected:"נדחתה"
+};
+
+function showMessage(id,text,isError=false){
+ const el=document.getElementById(id);
+ el.textContent=text;
+ el.classList.remove("hidden","error");
+ if(isError)el.classList.add("error");
+}
+
+function hide(id){document.getElementById(id).classList.add("hidden");}
+
+async function login(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const {error}=await db.auth.signInWithPassword({email,password});
+ if(error){showMessage("loginMessage","שגיאה בהתחברות: "+error.message,true);return;}
+ await startApp();
+}
+
+async function signup(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ if(password.length<8){showMessage("loginMessage","הסיסמה חייבת להכיל לפחות 8 תווים.",true);return;}
+ const {error}=await db.auth.signUp({email,password});
+ if(error){showMessage("loginMessage","שגיאה ביצירת החשבון: "+error.message,true);return;}
+ showMessage("loginMessage","נשלח אליך מייל לאימות החשבון, אם אימות במייל מופעל בפרויקט.");
+}
+
+async function logout(){
+ await db.auth.signOut();
+ currentUser=null;
+ currentProfile=null;
+ document.getElementById("dashboard").classList.add("hidden");
+ document.getElementById("login").classList.remove("hidden");
+}
+
+async function startApp(){
+ const {data:{user},error}=await db.auth.getUser();
+ if(error||!user)return;
+ currentUser=user;
+
+ const {data:profile,error:profileError}=await db
+  .from("profiles").select("full_name,role").eq("id",user.id).single();
+
+ if(profileError||!profile){
+  showMessage("loginMessage","לא נמצא פרופיל משתמש. יש לבקש מהמנהל להגדיר לך פרופיל.",true);
+  await db.auth.signOut();
+  return;
+ }
+
+ currentProfile=profile;
+ document.getElementById("login").classList.add("hidden");
+ document.getElementById("dashboard").classList.remove("hidden");
+ document.getElementById("welcome").textContent="שלום, "+(profile.full_name||"משתמש");
+ const isAdmin=profile.role==="admin";
+ document.getElementById("roleText").textContent=isAdmin?"מנהל המערכת":"חניך";
+ document.getElementById("cadetArea").classList.toggle("hidden",isAdmin);
+ document.getElementById("adminArea").classList.toggle("hidden",!isAdmin);
+ await loadRequests();
+}
+
+async function loadRequests(){
+ const isAdmin=currentProfile.role==="admin";
+ let query=db.from("logistics_requests")
+  .select("id,user_id,title,description,status,created_at,category,urgency")
+  .order("created_at",{ascending:false});
+
+ if(!isAdmin)query=query.eq("user_id",currentUser.id);
+
+ const {data,error}=await query;
+ if(error){
+  const target=isAdmin?"allRequests":"myRequests";
+  document.getElementById(target).textContent="לא ניתן לטעון בקשות: "+error.message;
+  return;
+ }
+ allRequests=data||[];
+ if(isAdmin)await renderAdmin();
+ else renderCadet();
+}
+
+function renderCadet(){
+ const box=document.getElementById("myRequests");
+ box.innerHTML="";
+ if(!allRequests.length){box.textContent="עדיין לא הגשת בקשות.";return;}
+ allRequests.forEach(r=>{
+  const item=document.createElement("div");
+  item.className="request";
+  item.innerHTML=`<div class="request-title">${escapeHTML(r.title)}</div>
+  <div class="meta">${escapeHTML(r.category||"")} · ${new Date(r.created_at).toLocaleDateString("he-IL")}</div>
+  <span class="status">${statusNames[r.status]||r.status}</span>
+  <p>${escapeHTML(r.description||"")}</p>`;
+  box.appendChild(item);
+ });
+}
+
+async function renderAdmin(){
+ const search=(document.getElementById("search").value||"").toLowerCase();
+ const filter=document.getElementById("filterStatus").value;
+ const filtered=allRequests.filter(r=>
+  (!filter||r.status===filter)&&
+  (r.title||"").toLowerCase().includes(search)
+ );
+ document.getElementById("totalCount").textContent=allRequests.length;
+ document.getElementById("openCount").textContent=allRequests.filter(r=>["received","in_progress"].includes(r.status)).length;
+ document.getElementById("doneCount").textContent=allRequests.filter(r=>r.status==="completed").length;
+ const box=document.getElementById("allRequests");
+ box.innerHTML="";
+ if(!filtered.length){box.textContent="לא נמצאו בקשות.";return;}
+
+ for(const r of filtered){
+  const item=document.createElement("div");
+  item.className="request";
+  item.innerHTML=`<div class="request-title">${escapeHTML(r.title)}</div>
+  <div class="meta">מזהה משתמש: ${escapeHTML(r.user_id)} · ${escapeHTML(r.category||"")} · דחיפות: ${escapeHTML(r.urgency||"לא צוינה")}</div>
+  <p>${escapeHTML(r.description||"")}</p>
+  <label>עדכון סטטוס</label>
+  <select id="status-${r.id}">
+   ${Object.entries(statusNames).map(([v,n])=>`<option value="${v}" ${r.status===v?"selected":""}>${n}</option>`).join("")}
+  </select>
+  <button style="margin-top:8px" onclick="updateStatus('${r.id}')">שמירת סטטוס</button>
+  <label>הערה פנימית למנהל</label>
+  <textarea id="note-${r.id}" placeholder="הערה פרטית..."></textarea>
+  <button class="secondary" style="margin-top:8px" onclick="saveNote('${r.id}')">שמירת הערה פרטית</button>
+  <div id="result-${r.id}" class="message hidden"></div>
+  <div id="notes-${r.id}"></div>`;
+  box.appendChild(item);
+  await loadNotes(r.id);
+ }
+}
+
+async function submitRequest(){
+ const title=document.getElementById("requestTitle").value.trim();
+ const description=document.getElementById("description").value.trim();
+ if(!title||!description){showMessage("submitMessage","יש למלא כותרת ופירוט.",true);return;}
+ const payload={
+  user_id:currentUser.id,
+  title,
+  description,
+  category:document.getElementById("category").value,
+  urgency:document.getElementById("urgency").value,
+  status:"received"
+ };
+ const {error}=await db.from("logistics_requests").insert(payload);
+ if(error){showMessage("submitMessage","לא ניתן לשלוח את הבקשה: "+error.message,true);return;}
+ document.getElementById("requestTitle").value="";
+ document.getElementById("description").value="";
+ showMessage("submitMessage","הבקשה נשלחה בהצלחה.");
+ await loadRequests();
+}
+
+async function updateStatus(id){
+ const status=document.getElementById("status-"+id).value;
+ const {error}=await db.from("logistics_requests").update({status}).eq("id",id);
+ if(error){showMessage("result-"+id,"עדכון נכשל: "+error.message,true);return;}
+ showMessage("result-"+id,"הסטטוס עודכן.");
+ await loadRequests();
+}
+
+async function saveNote(id){
+ const note=document.getElementById("note-"+id).value.trim();
+ if(!note){showMessage("result-"+id,"כתוב הערה לפני השמירה.",true);return;}
+ const {error}=await db.from("admin_request_notes").insert({
+  request_id:id,note,created_by:currentUser.id
+ });
+ if(error){showMessage("result-"+id,"שמירת ההערה נכשלה: "+error.message,true);return;}
+ document.getElementById("note-"+id).value="";
+ showMessage("result-"+id,"ההערה נשמרה.");
+ await loadNotes(id);
+}
+
+async function loadNotes(id){
+ const {data,error}=await db.from("admin_request_notes")
+  .select("note,created_at").eq("request_id",id)
+  .order("created_at",{ascending:false});
+ const box=document.getElementById("notes-"+id);
+ if(!box||error)return;
+ box.innerHTML=(data||[]).map(n=>
+  `<div class="note">${escapeHTML(n.note)}<div class="meta">${new Date(n.created_at).toLocaleString("he-IL")}</div></div>`
+ ).join("");
+}
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+db.auth.getSession().then(({data})=>{
+ if(data.session)startApp();
+});
+</script>
+</body>
+</html>
